@@ -28,7 +28,7 @@ chatroom/
 
 ## 运行步骤
 
-1. 启动本机 MySQL 与 Redis（绿色版目录 `E:\Mysql2`，双击 `start-all.bat`）。
+1. 启动本机 MySQL 8.0 与 Redis 5.0（MySQL 装在 `C:\Program Files\MySQL\MySQL Server 8.0`；Redis 绿色版在 `D:\Redis`，可在仓库外双击 `start-env.bat` 一键拉起三者）。
 2. 初始化库表：`python scripts/init_db.py`
 3. 安装依赖：`pip install -r requirements.txt -i https://mirrors.aliyun.com/pypi/simple/`
 4. 复制 `.env.example` 为 `.env`，填入本机数据库密码。
@@ -56,7 +56,19 @@ chatroom/
 | `scripts/archiver.py` | 归档 Worker，把 Redis 消息写入 MySQL |
 | `scripts/rebuild_redis.py` | Redis 清空后从 MySQL 重建昵称与热窗口 |
 | `scripts/reconcile.py` | 两库对账，差异必须为 0 |
+| `scripts/bench.py` | 性能验收：N2 发送响应 P95、N3 落地时延 |
 | `scripts/test_f1.py` | F1 并发唯一性验证 |
+
+## 故障降级演示（答辩现场可演）
+
+停掉 MySQL 服务后，页面不会报 500，而是：
+
+- 登录：降级放行，只占 Redis 昵称位，不落账号表
+- 聊天页与历史页顶部出现黄色提示条：数据库暂时不可用，消息只写入缓存、暂不归档
+- 消息仍可正常发送（只写 Redis），MySQL 恢复后归档 Worker 会自动补写
+- 登出：清理 Redis 会话正常执行，审计写不进去也不阻断
+
+恢复 MySQL 后重新访问页面，提示条自动消失。实现见 `src/db.py` 的 `available()` 与 `src/services/system_health.py`。
 
 ## Trae 使用说明
 

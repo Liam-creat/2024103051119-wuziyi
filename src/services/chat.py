@@ -60,7 +60,12 @@ def _backfill_hot() -> None:
 def recent_messages(limit: int = 20) -> list[dict]:
     r = redis_client.get_redis()
     if not r.exists(keys.HOT_MESSAGES):
-        _backfill_hot()
+        try:
+            _backfill_hot()
+        except Exception:
+            # MySQL 不可用：降级为空首屏，页面上由 system_health 给出提示
+            db.mark_down()
+            return []
     return [_unpack(x) for x in r.lrange(keys.HOT_MESSAGES, 0, limit - 1)]
 
 
@@ -115,11 +120,20 @@ def clean_stale_online() -> int:
 
 
 def history(page: int) -> dict:
-    """历史消息走 MySQL，不走缓存；每页 20 条。"""
+    """历史消息走 MySQL，不走缓存；每页 20 条。MySQL 不可用时返回空页并降级。"""
     if page < 1:
         page = 1
-    conn = db.get_conn()
+    empty = {
+        "rows": [],
+        "page": page,
+        "total": 0,
+        "has_older": False,
+        "has_newer": page > 1,
+    }
+
+    conn = None
     try:
+        conn = db.get_conn()
         with conn.cursor() as cur:
             cur.execute("SELECT COUNT(*) AS n FROM messages")
             total = cur.fetchone()["n"]
@@ -129,8 +143,14 @@ def history(page: int) -> dict:
                 (config.PAGE_SIZE, (page - 1) * config.PAGE_SIZE),
             )
             rows = cur.fetchall()
+    except Exception:
+        # 降级：库停了也不让历史页 500，返回空页并让页面提示
+        db.mark_down()
+        return empty
     finally:
-        conn.close()
+        if conn is not None:
+            conn.close()
+
     return {
         "rows": rows,
         "page": page,

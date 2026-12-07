@@ -16,13 +16,14 @@ from src import db, keys, redis_client  # noqa: E402
 def archive_one(r, conn, raw: str) -> bool:
     msg = json.loads(raw)
     with conn.cursor() as cur:
-        cur.execute(
+        # execute 的返回值就是受影响行数，在 with 块内取，避免依赖已关闭的游标
+        affected = cur.execute(
             "INSERT IGNORE INTO messages (idempotency_key, nickname, content, sent_at) "
             "VALUES (%s, %s, %s, %s)",
             (msg["key"], msg["nickname"], msg["content"], msg["sent_at"]),
         )
     conn.commit()
-    return cur.rowcount == 1
+    return affected == 1
 
 
 def main():
