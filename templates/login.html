@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>登录 - 聊天室</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #f6f7f9; margin: 0; }
+    .box { max-width: 360px; margin: 12vh auto; background: #fff; padding: 28px;
+           border: 1px solid #e3e6ea; border-radius: 10px; }
+    h1 { font-size: 20px; margin: 0 0 8px; }
+    p { color: #666; font-size: 13px; }
+    input { width: 100%; box-sizing: border-box; padding: 10px; margin: 12px 0;
+            border: 1px solid #ccd2d9; border-radius: 6px; font-size: 14px; }
+    button { width: 100%; padding: 10px; background: #2563eb; color: #fff;
+             border: 0; border-radius: 6px; font-size: 14px; cursor: pointer; }
+    .err { color: #c62828; font-size: 13px; min-height: 20px; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>进入聊天室</h1>
+    <p>输入昵称即可进入，1 至 32 位字符。</p>
+    <form method="post">
+      <input name="nickname" maxlength="32" placeholder="你的昵称" required autofocus>
+      <div class="err">{{ error }}</div>
+      <button type="submit">进入</button>
+    </form>
+  </div>
+</body>
+</html>
