@@ -1,0 +1,10 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.env
+*.log
+*.rdb
+*.aof
+data/
+.DS_Store
