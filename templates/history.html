@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>历史消息</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #f6f7f9; margin: 0; }
+    .wrap { max-width: 760px; margin: 30px auto; background: #fff; padding: 24px;
+            border: 1px solid #e3e6ea; border-radius: 10px; }
+    .bar { display: flex; justify-content: space-between; align-items: center;
+           border-bottom: 1px solid #eee; padding-bottom: 12px; }
+    a { color: #2563eb; font-size: 13px; text-decoration: none; }
+    .msg { padding: 8px 0; border-bottom: 1px dashed #eee; font-size: 14px; }
+    .msg b { color: #185FA5; }
+    .msg time { color: #999; font-size: 12px; margin-left: 8px; }
+    .nav { margin-top: 18px; display: flex; gap: 16px; align-items: center; font-size: 13px; }
+    .muted { color: #999; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="bar">
+      <strong>历史消息（共 {{ total }} 条）</strong>
+      <a href="/chat">返回聊天室</a>
+    </div>
+    <div>
+      {% for row in rows %}
+        <div class="msg"><b>{{ row.nickname }}</b>：{{ row.content }}<time>{{ row.sent_at }}</time></div>
+      {% else %}
+        <div class="muted">这里还没有历史消息</div>
+      {% endfor %}
+    </div>
+    <div class="nav">
+      {% if has_newer %}<a href="/history?page={{ page - 1 }}">← 上一页</a>{% endif %}
+      <span class="muted">第 {{ page }} 页</span>
+      {% if has_older %}<a href="/history?page={{ page + 1 }}">下一页（更早）→</a>{% else %}
+      <span class="muted">已经到最早一页了</span>{% endif %}
+    </div>
+  </div>
+</body>
+</html>
