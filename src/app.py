@@ -8,8 +8,8 @@ from urllib.parse import quote
 
 from flask import Flask, g, make_response, redirect, render_template, request, url_for
 
-from . import config, db, redis_client
-from .services import auth, chat
+from . import config
+from .services import auth, chat, system_health
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 app = Flask(__name__, template_folder=str(BASE_DIR / "templates"))
@@ -17,10 +17,8 @@ app = Flask(__name__, template_folder=str(BASE_DIR / "templates"))
 
 @app.get("/health")
 def health():
-    return {
-        "mysql": db.ping(),
-        "redis": redis_client.ping(),
-    }
+    # 视图层不直接碰存储客户端（指导书 A1），统一由服务层探测
+    return system_health.check()
 
 
 @app.get("/")
@@ -73,6 +71,7 @@ def chat_view():
         messages=chat.recent_messages(20),
         online=chat.online_users(),
         error=request.args.get("error", ""),
+        warn=system_health.degraded_warning(),
     )
 
 
@@ -94,27 +93,19 @@ def history():
         page = int(request.args.get("page", "1"))
     except ValueError:
         page = 1
-    return render_template("history.html", nickname=g.nickname, **chat.history(page))
+    return render_template(
+        "history.html",
+        nickname=g.nickname,
+        warn=system_health.degraded_warning(),
+        **chat.history(page),
+    )
 
 
 @app.get("/logout")
 @login_required
 def logout():
-    r = redis_client.get_redis()
-    r.delete(keys.token_key(g.token))
-    r.srem(keys.ONLINE, g.nickname)
-    r.hdel(keys.ACTIVE, g.nickname)
-
-    conn = db.get_conn()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                "INSERT INTO audit_log (nickname, action, ip) VALUES (%s, 'logout', %s)",
-                (g.nickname, request.remote_addr or ""),
-            )
-        conn.commit()
-    finally:
-        conn.close()
+    # 清理令牌、在线状态与审计全部在服务层完成，视图层只负责跳转和清 Cookie（指导书 A1）
+    auth.logout(g.nickname, g.token, request.remote_addr)
 
     resp = make_response(redirect(url_for("login_view")))
     resp.delete_cookie("chat_token")

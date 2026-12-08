@@ -17,6 +17,8 @@
     .msg time { color: #999; font-size: 12px; margin-left: 8px; }
     .empty { color: #999; font-size: 14px; padding: 40px 0; text-align: center; }
     .err { color: #c62828; font-size: 13px; min-height: 18px; }
+    .degrade { background: #fff4e5; border: 1px solid #f0c36d; color: #8a5b00;
+               font-size: 12px; padding: 8px 10px; border-radius: 6px; margin-top: 10px; }
     textarea { width: 100%; box-sizing: border-box; height: 72px; padding: 10px;
                border: 1px solid #ccd2d9; border-radius: 6px; font-size: 14px; }
     button { padding: 9px 22px; background: #2563eb; color: #fff; border: 0;
@@ -30,6 +32,7 @@
       <span>在线 {{ online|length }} 人 · <a href="/history">历史消息</a> · <a href="/logout">登出</a></span>
     </div>
     <div class="side">在线昵称：{{ online|join('、') if online else '暂无' }}</div>
+    {% if warn %}<div class="degrade">{{ warn }}</div>{% endif %}
 
     <div class="msgs">
       {% for m in messages %}
