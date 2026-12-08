@@ -30,7 +30,8 @@ def main():
     for i in range(3):
         chat.send_message(nick, f"测试消息-{i}")
     recent = chat.recent_messages(20)
-    assert len(recent) == 3 and recent[0]["content"] == "测试消息-2"
+    # 只断言最近 3 条的顺序，库里有历史数据时也不会误判
+    assert [m["content"] for m in recent[:3]] == ["测试消息-2", "测试消息-1", "测试消息-0"]
     print("[PASS] F3 读热消息：最近 3 条顺序正确")
 
     # F4：120 秒内重复内容被拒，且给出剩余秒数

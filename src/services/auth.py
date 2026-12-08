@@ -32,21 +32,35 @@ def login(nickname: str, ip: str) -> str:
         raise NicknameTaken("昵称已被占用，请换一个")
 
     # 2) 权威库落账号；唯一索引是最终防线
-    conn = db.get_conn()
+    #    降级设计：MySQL 连不上时不阻断登录，只占 Redis 位，页面提示"本次登录未持久化"
     try:
-        with conn.cursor() as cur:
-            cur.execute(
-                "INSERT INTO users (nickname, last_login_at) VALUES (%s, NOW())",
-                (nickname,),
-            )
-        conn.commit()
-    except pymysql.err.IntegrityError:
-        conn.rollback()
-        # MySQL 说重名，说明 Redis 集合与库不一致（例如 Redis 曾被清空后未重建）
-        r.srem(keys.NICKNAMES, nickname)
-        raise NicknameTaken("昵称已被占用，请换一个")
-    finally:
-        conn.close()
+        conn = db.get_conn()
+    except Exception:
+        db.mark_down()
+        conn = None
+
+    if conn is not None:
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO users (nickname, last_login_at) VALUES (%s, NOW())",
+                    (nickname,),
+                )
+            conn.commit()
+        except pymysql.err.IntegrityError:
+            conn.rollback()
+            # MySQL 说重名，说明 Redis 集合与库不一致（例如 Redis 曾被清空后未重建）
+            r.srem(keys.NICKNAMES, nickname)
+            raise NicknameTaken("昵称已被占用，请换一个")
+        except Exception:
+            # 连接中途断开：同样降级放行，不让整个登录失败
+            db.mark_down()
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+        finally:
+            conn.close()
 
     # 3) 会话令牌存 Redis，带 30 分钟过期；Cookie 里只放这个随机串
     token = secrets.token_urlsafe(24)
@@ -56,17 +70,28 @@ def login(nickname: str, ip: str) -> str:
     r.sadd(keys.ONLINE, nickname)
     r.hset(keys.ACTIVE, nickname, int(time.time()))
 
-    # 5) 登录审计落 MySQL
-    conn = db.get_conn()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                "INSERT INTO audit_log (nickname, action, ip) VALUES (%s, 'login', %s)",
-                (nickname, ip or ""),
-            )
-        conn.commit()
-    finally:
-        conn.close()
+    # 5) 登录审计落 MySQL；降级时审计写不进去不能影响登录
+    if db.available():
+        try:
+            conn = db.get_conn()
+        except Exception:
+            db.mark_down()
+        else:
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "INSERT INTO audit_log (nickname, action, ip) VALUES (%s, 'login', %s)",
+                        (nickname, ip or ""),
+                    )
+                conn.commit()
+            except Exception:
+                db.mark_down()
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+            finally:
+                conn.close()
 
     return token
 
@@ -82,3 +107,39 @@ def touch(token: str | None) -> None:
     """每次请求刷新令牌 TTL，实现"30 分钟无操作才重新登录"。"""
     if token:
         redis_client.get_redis().expire(keys.token_key(token), config.SESSION_TTL)
+
+
+def logout(nickname: str, token: str, ip: str) -> None:
+    """登出：清理会话与在线状态，并写登出审计。
+
+    放在服务层，是为了满足指导书 A1 硬约束：
+    视图层不得出现任何 Redis / MySQL 客户端调用。
+    MySQL 不可用时只清理 Redis，审计写不进去也不阻断登出。
+    """
+    r = redis_client.get_redis()
+    r.delete(keys.token_key(token))
+    r.srem(keys.ONLINE, nickname)
+    r.hdel(keys.ACTIVE, nickname)
+
+    if not db.available():
+        return
+    try:
+        conn = db.get_conn()
+    except Exception:
+        db.mark_down()
+        return
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO audit_log (nickname, action, ip) VALUES (%s, 'logout', %s)",
+                (nickname, ip or ""),
+            )
+        conn.commit()
+    except Exception:
+        db.mark_down()
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+    finally:
+        conn.close()

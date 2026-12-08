@@ -15,6 +15,8 @@
     .msg time { color: #999; font-size: 12px; margin-left: 8px; }
     .nav { margin-top: 18px; display: flex; gap: 16px; align-items: center; font-size: 13px; }
     .muted { color: #999; }
+    .degrade { background: #fff4e5; border: 1px solid #f0c36d; color: #8a5b00;
+               font-size: 12px; padding: 8px 10px; border-radius: 6px; margin-top: 10px; }
   </style>
 </head>
 <body>
@@ -23,6 +25,7 @@
       <strong>历史消息（共 {{ total }} 条）</strong>
       <a href="/chat">返回聊天室</a>
     </div>
+    {% if warn %}<div class="degrade">{{ warn }}</div>{% endif %}
     <div>
       {% for row in rows %}
         <div class="msg"><b>{{ row.nickname }}</b>：{{ row.content }}<time>{{ row.sent_at }}</time></div>
